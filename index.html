@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0f172a">
+<title>Vendo QR Scanner</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; background: #0f172a; color: #e2e8f0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  .wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100%; padding: 16px; gap: 12px; }
+  h1 { font-size: 18px; margin: 0; }
+  .video-box { position: relative; width: 100%; max-width: 360px; aspect-ratio: 1 / 1; background: #000; border-radius: 16px; overflow: hidden; }
+  video { width: 100%; height: 100%; object-fit: cover; }
+  .frame { position: absolute; inset: 0; pointer-events: none; }
+  .frame::before, .frame::after { content: ''; position: absolute; width: 40px; height: 40px; border: 3px solid #22c55e; }
+  .frame::before { top: 12px; left: 12px; border-right: none; border-bottom: none; }
+  .frame::after { top: 12px; right: 12px; border-left: none; border-bottom: none; }
+  .frame span { position: absolute; bottom: 12px; left: 12px; width: 40px; height: 40px; border: 3px solid #22c55e; border-right: none; border-top: none; }
+  .frame span + span { left: auto; right: 12px; border-left: none; border-top: none; border-right: 3px solid #22c55e; }
+  .status { text-align: center; font-size: 14px; min-height: 20px; }
+  .code { font-size: 28px; font-weight: 700; letter-spacing: 4px; color: #22c55e; }
+  .btn { background: #2563eb; color: #fff; border: none; padding: 12px 20px; border-radius: 10px; font-size: 16px; cursor: pointer; }
+  .btn.secondary { background: #334155; }
+  .hidden { display: none; }
+  .note { font-size: 12px; color: #94a3b8; text-align: center; max-width: 360px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Scan Voucher QR</h1>
+  <div class="video-box" id="videoBox">
+    <video id="video" playsinline muted autoplay></video>
+    <div class="frame"><span></span><span></span></div>
+  </div>
+  <div class="status" id="status">Loading scanner...</div>
+  <div class="code hidden" id="code"></div>
+  <button class="btn hidden" id="retryBtn">Try again</button>
+  <p class="note" id="note">Hold the QR code inside the frame. The code is sent back to the portal automatically.</p>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+<script>
+(function () {
+  var video = document.getElementById('video');
+  var statusEl = document.getElementById('status');
+  var codeEl = document.getElementById('code');
+  var retryBtn = document.getElementById('retryBtn');
+  var stream = null;
+  var canvas = document.createElement('canvas');
+  var ctx = canvas.getContext('2d', { willReadFrequently: true });
+  var scanning = false;
+  var params = new URLSearchParams(window.location.search);
+  var returnUrl = params.get('return') || '';
+
+  function setStatus(t) { statusEl.textContent = t; }
+
+  function stopCamera() {
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    scanning = false;
+  }
+
+  function go(code) {
+    stopCamera();
+    codeEl.textContent = code;
+    codeEl.classList.remove('hidden');
+    retryBtn.classList.remove('hidden');
+    setStatus('Code found: ' + code);
+    if (returnUrl) {
+      try {
+        var u = new URL(returnUrl);
+        u.searchParams.set('voucher', code);
+        window.location.replace(u.toString());
+      } catch (e) {
+        setStatus('Could not return to portal. Code: ' + code);
+      }
+    } else {
+      setStatus('No return address. Code: ' + code);
+    }
+  }
+
+  function tick() {
+    if (!scanning) return;
+    if (video.readyState >= 2 && video.videoWidth) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      try {
+        var img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        var res = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
+        if (res && res.data) {
+          go(String(res.data).trim());
+          return;
+        }
+      } catch (e) {}
+    }
+    requestAnimationFrame(tick);
+  }
+
+  function start() {
+    if (!window.jsQR) { setStatus('Scanner library did not load. Check your connection.'); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus('Camera not supported. Use Upload Image in the portal.');
+      return;
+    }
+    setStatus('Starting camera...');
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+      .then(function (s) {
+        stream = s;
+        video.srcObject = s;
+        video.setAttribute('playsinline', '');
+        return video.play();
+      })
+      .then(function () {
+        scanning = true;
+        setStatus('Hold the QR inside the frame');
+        requestAnimationFrame(tick);
+      })
+      .catch(function (err) {
+        setStatus('Camera permission denied or unavailable. Use Upload Image in the portal.');
+      });
+  }
+
+  retryBtn.addEventListener('click', function () {
+    codeEl.classList.add('hidden');
+    retryBtn.classList.add('hidden');
+    start();
+  });
+
+  // Wait for jsQR to load (script may still be loading).
+  function waitForLib() {
+    if (window.jsQR) { start(); }
+    else { setTimeout(waitForLib, 200); }
+  }
+  waitForLib();
+  window.addEventListener('pagehide', stopCamera);
+})();
+</script>
+</body>
+</html>
