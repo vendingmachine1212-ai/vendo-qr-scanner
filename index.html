@@ -52,6 +52,20 @@
   var params = new URLSearchParams(window.location.search);
   var returnUrl = params.get('return') || '';
 
+  // Only return to the hotspot portal hosts. This prevents an open
+  // redirect to an arbitrary site via a crafted return parameter.
+  function isAllowedReturn(urlStr) {
+    try {
+      var u = new URL(urlStr);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+      var host = String(u.hostname || '').toLowerCase();
+      return host === 'vendo.local' || host === '10.0.0.1';
+    } catch (e) {
+      return false;
+    }
+  }
+  if (returnUrl && !isAllowedReturn(returnUrl)) { returnUrl = ''; }
+
   function setStatus(t) { statusEl.textContent = t; }
 
   function stopCamera() {
@@ -68,6 +82,7 @@
     if (returnUrl) {
       try {
         var u = new URL(returnUrl);
+        if (!isAllowedReturn(u.toString())) throw new Error('disallowed');
         u.searchParams.set('voucher', code);
         window.location.replace(u.toString());
       } catch (e) {
