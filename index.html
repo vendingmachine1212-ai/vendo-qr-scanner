@@ -36,6 +36,7 @@
   <div class="status" id="status">Loading scanner...</div>
   <div class="code hidden" id="code"></div>
   <button class="btn hidden" id="retryBtn">Try again</button>
+  <a class="btn secondary hidden" id="backLink" href="#">Back to portal</a>
   <p class="note" id="note">Hold the QR code inside the frame. The code is sent back to the portal automatically.</p>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
@@ -45,6 +46,7 @@
   var statusEl = document.getElementById('status');
   var codeEl = document.getElementById('code');
   var retryBtn = document.getElementById('retryBtn');
+  var backLink = document.getElementById('backLink');
   var stream = null;
   var canvas = document.createElement('canvas');
   var ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -65,6 +67,10 @@
     }
   }
   if (returnUrl && !isAllowedReturn(returnUrl)) { returnUrl = ''; }
+  if (returnUrl && backLink) {
+    backLink.href = returnUrl;
+    backLink.classList.remove('hidden');
+  }
 
   function setStatus(t) { statusEl.textContent = t; }
 
