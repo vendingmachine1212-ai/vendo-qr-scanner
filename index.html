@@ -2,59 +2,104 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<meta name="theme-color" content="#0f172a">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#010305">
 <title>Vendo QR Scanner</title>
 <style>
-  * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; height: 100%; background: #0f172a; color: #e2e8f0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-  .wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100%; padding: 16px; gap: 12px; }
-  h1 { font-size: 18px; margin: 0; }
-  .video-box { position: relative; width: 100%; max-width: 360px; aspect-ratio: 1 / 1; background: #000; border-radius: 16px; overflow: hidden; }
-  video { width: 100%; height: 100%; object-fit: cover; }
-  .frame { position: absolute; inset: 0; pointer-events: none; }
-  .frame::before, .frame::after { content: ''; position: absolute; width: 40px; height: 40px; border: 3px solid #22c55e; }
-  .frame::before { top: 12px; left: 12px; border-right: none; border-bottom: none; }
-  .frame::after { top: 12px; right: 12px; border-left: none; border-bottom: none; }
-  .frame span { position: absolute; bottom: 12px; left: 12px; width: 40px; height: 40px; border: 3px solid #22c55e; border-right: none; border-top: none; }
-  .frame span + span { left: auto; right: 12px; border-left: none; border-top: none; border-right: 3px solid #22c55e; }
-  .status { text-align: center; font-size: 14px; min-height: 20px; }
-  .code { font-size: 28px; font-weight: 700; letter-spacing: 4px; color: #22c55e; }
-  .btn { background: #2563eb; color: #fff; border: none; padding: 12px 20px; border-radius: 10px; font-size: 16px; cursor: pointer; }
-  .btn.secondary { background: #334155; }
-  .hidden { display: none; }
-  .note { font-size: 12px; color: #94a3b8; text-align: center; max-width: 360px; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #010305; color: #d8f3ff;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .scanner { position: fixed; inset: 0; overflow: hidden; background: #010305; }
+  #video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #010305; display: block; }
+
+  /* square target frame; a large shadow dims everything outside it */
+  .vf-frame { position: absolute; left: 50%; top: 44%; width: min(78vw, 42vh); height: min(78vw, 42vh);
+    transform: translate(-50%, -50%); border: 1px solid rgba(34, 211, 238, .12);
+    box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .3); pointer-events: none; }
+  .vf-frame .c { position: absolute; width: 38px; height: 38px; border: 3px solid #22d3ee;
+    filter: drop-shadow(0 0 5px rgba(34, 211, 238, .55)); }
+  .vf-frame .tl { top: -1.5px; left: -1.5px; border-right: 0; border-bottom: 0; }
+  .vf-frame .tr { top: -1.5px; right: -1.5px; border-left: 0; border-bottom: 0; }
+  .vf-frame .bl { bottom: -1.5px; left: -1.5px; border-right: 0; border-top: 0; }
+  .vf-frame .br { bottom: -1.5px; right: -1.5px; border-left: 0; border-top: 0; }
+
+  .vf-line { position: absolute; left: 10px; right: 10px; top: 6%; height: 2px; border-radius: 2px;
+    background: rgba(103, 232, 249, .9); box-shadow: 0 0 10px 2px rgba(34, 211, 238, .55);
+    animation: sweep 2.6s ease-in-out infinite; }
+  @keyframes sweep { 0%, 100% { top: 6%; opacity: .35; } 50% { top: 94%; opacity: 1; } }
+
+  .scan-top { position: absolute; top: 0; left: 0; right: 0; z-index: 4; display: flex;
+    justify-content: space-between; padding: calc(18px + env(safe-area-inset-top)) 18px 0; pointer-events: none; }
+  .scan-btn { pointer-events: auto; display: grid; place-items: center; width: 56px; height: 56px; padding: 0;
+    border: 1px solid rgba(34, 211, 238, .35); border-radius: 16px; background: rgba(7, 13, 18, .9);
+    color: #d8f3ff; cursor: pointer; }
+  .scan-btn svg { width: 26px; height: 26px; }
+  .scan-btn:disabled { opacity: .4; cursor: default; }
+  .scan-btn.on { color: #22d3ee; border-color: #22d3ee; }
+  .scan-btn[hidden] { display: none; }
+
+  .status { position: absolute; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 4;
+    transform: translateX(-50%); width: max-content; max-width: min(86vw, 360px); padding: 12px 14px;
+    border: 1px solid rgba(34, 211, 238, .35); border-radius: 14px; background: rgba(7, 13, 18, .92);
+    color: #d8f3ff; font-size: 14px; line-height: 1.35; text-align: center; }
+  .status[hidden] { display: none; }
+  .status strong { color: #22d3ee; letter-spacing: 2px; }
+
+  .retry { position: absolute; left: 50%; bottom: calc(40px + env(safe-area-inset-bottom)); z-index: 5;
+    transform: translateX(-50%); padding: 13px 22px; border: 1px solid rgba(34, 211, 238, .45);
+    border-radius: 14px; background: rgba(7, 13, 18, .92); color: #22d3ee; font: inherit; font-size: 15px;
+    font-weight: 600; cursor: pointer; }
+  .retry[hidden] { display: none; }
+
+  @media (prefers-reduced-motion: reduce) { .vf-line { animation: none; top: 50%; } }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <h1>Scan Voucher QR</h1>
-  <div class="video-box" id="videoBox">
-    <video id="video" playsinline muted autoplay></video>
-    <div class="frame"><span></span><span></span></div>
+<main class="scanner" id="scanner">
+  <video id="video" playsinline muted autoplay></video>
+
+  <div class="vf-frame" aria-hidden="true">
+    <span class="c tl"></span><span class="c tr"></span><span class="c bl"></span><span class="c br"></span>
+    <div class="vf-line"></div>
   </div>
-  <div class="status" id="status">Loading scanner...</div>
-  <div class="code hidden" id="code"></div>
-  <button class="btn hidden" id="retryBtn">Try again</button>
-  <a class="btn secondary hidden" id="backLink" href="#">Back to portal</a>
-  <button class="btn secondary hidden" id="copyBtn">Copy code</button>
-  <p class="note hidden" id="pasteNote">Copy the code, return to the portal, and use Upload Image.</p>
-  <p class="note" id="note">Hold the QR code inside the frame. The code is sent back to the portal automatically.</p>
-</div>
+
+  <div class="scan-top">
+    <button type="button" class="scan-btn" id="backBtn" aria-label="Back">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>
+    </button>
+    <button type="button" class="scan-btn" id="torchBtn" aria-label="Flashlight" hidden disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8l-1 6H9z"/><path d="M9 8h6v3l-1.5 2v7h-3v-7L9 11z"/></svg>
+    </button>
+  </div>
+
+  <div class="status" id="status" role="status">Starting camera...</div>
+  <button type="button" class="retry" id="retryBtn" hidden>Scan again</button>
+</main>
+
 <script src="./jsQR.min.js"></script>
 <script>
 (function () {
+  'use strict';
+
   var video = document.getElementById('video');
   var statusEl = document.getElementById('status');
-  var codeEl = document.getElementById('code');
+  var backBtn = document.getElementById('backBtn');
+  var torchBtn = document.getElementById('torchBtn');
   var retryBtn = document.getElementById('retryBtn');
-  var backLink = document.getElementById('backLink');
-  var copyBtn = document.getElementById('copyBtn');
-  var pasteNote = document.getElementById('pasteNote');
-  var stream = null;
   var canvas = document.createElement('canvas');
   var ctx = canvas.getContext('2d', { willReadFrequently: true });
-  var scanning = false;
+
+  var stream = null;
+  var track = null;
+  var torchOn = false;
+  var torchAvailable = false;
+  var running = false;
+  var coolUntil = 0;
+  var lastFrame = 0;
+  var raf = 0;
+  var requestId = 0;
+  var wantScan = true;
+
   var params = new URLSearchParams(window.location.search);
   var returnUrl = params.get('return') || '';
 
@@ -70,123 +115,200 @@
       return false;
     }
   }
-  if (returnUrl && !isAllowedReturn(returnUrl)) { returnUrl = ''; }
-  if (returnUrl && backLink) {
-    backLink.href = returnUrl;
-    backLink.classList.remove('hidden');
+  if (returnUrl && !isAllowedReturn(returnUrl)) returnUrl = '';
+
+  function showStatus(text) {
+    if (!text) { statusEl.hidden = true; statusEl.textContent = ''; return; }
+    statusEl.hidden = false;
+    statusEl.textContent = text;
   }
 
-  function setStatus(t) { statusEl.textContent = t; }
+  function updateTorchButton() {
+    torchBtn.hidden = !torchAvailable;
+    torchBtn.disabled = !torchAvailable;
+    torchBtn.classList.toggle('on', !!torchAvailable && torchOn);
+  }
+
+  function toggleTorch() {
+    if (!track || !torchAvailable) return;
+    var next = !torchOn;
+    try {
+      track.applyConstraints({ advanced: [{ torch: next }] }).then(function () {
+        torchOn = next;
+        updateTorchButton();
+      }).catch(function () { /* torch not granted */ });
+    } catch (e) { /* torch not supported */ }
+  }
+  torchBtn.addEventListener('click', toggleTorch);
+
+  function backToPortal() {
+    if (returnUrl) { window.location.replace(returnUrl); return; }
+    if (window.history.length > 1) { window.history.back(); return; }
+    window.location.href = 'http://10.0.0.1/';
+  }
+  backBtn.addEventListener('click', backToPortal);
 
   function stopCamera() {
-    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
-    scanning = false;
+    running = false;
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    torchOn = false;
+    torchAvailable = false;
+    track = null;
+    updateTorchButton();
+    if (stream) {
+      try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* ignore */ }
+      stream = null;
+    }
+    try { video.pause(); } catch (e) { /* ignore */ }
+    video.srcObject = null;
+  }
+
+  function normalize(raw) {
+    var s = String(raw == null ? '' : raw).replace(/[\u0000-\u001F\u200B-\u200D\uFEFF]+/g, ' ').trim().toLowerCase();
+    var m = s.match(/[?&](?:voucher|username|user|code|v)=([^&#\s]+)/i);
+    if (m) {
+      try { s = decodeURIComponent(m[1]); } catch (e) { s = m[1]; }
+    } else if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) {
+      return '';
+    }
+    try { if (/%[0-9A-Fa-f]{2}/.test(s)) s = decodeURIComponent(s); } catch (e) { /* keep raw */ }
+    return s.trim().toLowerCase();
+  }
+
+  function isVoucherCode(code) {
+    return /^[a-z]{4}$/.test(code);
   }
 
   function go(code) {
     stopCamera();
-    codeEl.textContent = code;
-    codeEl.classList.remove('hidden');
-    retryBtn.classList.remove('hidden');
-    if (copyBtn) { copyBtn.classList.remove('hidden'); }
-    if (pasteNote) { pasteNote.classList.remove('hidden'); }
-    setStatus('Code found: ' + code);
+    showStatus('');
+    retryBtn.hidden = true;
+    if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) { /* ignore */ } }
     if (returnUrl) {
       try {
         var u = new URL(returnUrl);
         u.searchParams.set('voucher', code);
+        showStatus('Voucher found: ' + code + '. Returning to portal...');
         window.location.replace(u.toString());
-      } catch (e) {
-        setStatus('Could not return to portal. Code: ' + code);
-      }
-    } else {
-      setStatus('No return address. Code: ' + code);
+        return;
+      } catch (e) { /* fall through */ }
     }
+    // Opened without a portal return address: show the code to type in.
+    statusEl.hidden = false;
+    statusEl.innerHTML = '';
+    statusEl.appendChild(document.createTextNode('Voucher code: '));
+    var strong = document.createElement('strong');
+    strong.textContent = code;
+    statusEl.appendChild(strong);
+    retryBtn.hidden = false;
   }
 
   function tick() {
-    if (!scanning) return;
-    if (video.readyState >= 2 && video.videoWidth) {
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      try {
-        var img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        var res = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
-        if (res && res.data) {
-          go(String(res.data).trim());
-          return;
-        }
-      } catch (e) {}
+    if (!running) return;
+    raf = requestAnimationFrame(tick);
+    var now = Date.now();
+    if (coolUntil) {
+      if (now < coolUntil) return;
+      coolUntil = 0;
+      showStatus('');
     }
-    requestAnimationFrame(tick);
-  }
+    if (now - lastFrame < 100) return;   // ~10 scans per second
+    lastFrame = now;
+    if (video.readyState < 2 || !video.videoWidth) return;
+    if (!window.jsQR) return;
 
-  function start() {
-    if (!window.jsQR) { setStatus('Scanner library did not load. Check your connection.'); return; }
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setStatus('Camera not supported. Use Upload Image in the portal.');
+    var w = video.videoWidth, h = video.videoHeight;
+    var scale = Math.min(1, 640 / Math.max(w, h));
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    var res = null;
+    try {
+      var img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      res = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
+    } catch (e) { return; }
+
+    if (!res || !res.data) return;
+    var code = normalize(res.data);
+    if (!isVoucherCode(code)) {
+      // Read a non-voucher QR: tell the user, then resume scanning.
+      showStatus('That QR code is not a voucher. Point at the voucher QR.');
+      coolUntil = Date.now() + 1500;
       return;
     }
-    setStatus('Starting camera...');
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
-      .then(function (s) {
-        stream = s;
-        video.srcObject = s;
-        video.setAttribute('playsinline', '');
-        return video.play();
-      })
-      .then(function () {
-        scanning = true;
-        setStatus('Hold the QR inside the frame');
-        requestAnimationFrame(tick);
-      })
-      .catch(function (err) {
-        setStatus('Camera permission denied or unavailable. Use Upload Image in the portal.');
-        if (pasteNote) { pasteNote.classList.remove('hidden'); }
-      });
+    go(code);
+  }
+
+  function startCamera() {
+    if (running) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showStatus('Camera is not supported here. Go back and use Upload Image.');
+      return;
+    }
+    var request = ++requestId;
+    wantScan = true;
+    showStatus('Starting camera...');
+    navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    }).catch(function () {
+      // Older mobile cameras may reject advanced constraints.
+      return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    }).then(function (s) {
+      if (request !== requestId) {
+        s.getTracks().forEach(function (t) { t.stop(); });
+        return null;
+      }
+      stream = s;
+      track = s.getVideoTracks()[0] || null;
+      var caps = track && track.getCapabilities ? track.getCapabilities() : null;
+      torchAvailable = !!(caps && caps.torch);
+      torchOn = false;
+      updateTorchButton();
+      video.srcObject = s;
+      video.setAttribute('playsinline', '');
+      return video.play();
+    }).then(function () {
+      if (request !== requestId || !stream) return;
+      running = true;
+      showStatus('');
+      lastFrame = 0;
+      raf = requestAnimationFrame(tick);
+    }).catch(function () {
+      if (request !== requestId) return;
+      stopCamera();
+      showStatus('Camera permission denied or unavailable. Go back and use Upload Image.');
+    });
   }
 
   retryBtn.addEventListener('click', function () {
-    codeEl.classList.add('hidden');
-    retryBtn.classList.add('hidden');
-    if (copyBtn) { copyBtn.classList.add('hidden'); }
-    if (pasteNote) { pasteNote.classList.add('hidden'); }
-    start();
+    retryBtn.hidden = true;
+    showStatus('');
+    statusEl.textContent = '';
+    coolUntil = 0;
+    startCamera();
   });
 
-  if (copyBtn) {
-    copyBtn.addEventListener('click', function () {
-      var text = codeEl.textContent || '';
-      function done() { setStatus('Copied: ' + text); }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(text, done); });
-      } else {
-        fallbackCopy(text, done);
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      if (running) {
+        requestId++;
+        stopCamera();
+        wantScan = true;
       }
-    });
-  }
-  function fallbackCopy(text, cb) {
-    try {
-      var ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      cb();
-    } catch (e) { setStatus('Copy failed. Code: ' + text); }
-  }
+    } else if (wantScan) {
+      startCamera();
+    }
+  });
+  window.addEventListener('pagehide', function () { wantScan = false; requestId++; stopCamera(); });
 
-  // Wait for jsQR to load (script may still be loading).
+  // Wait for the local jsQR file to load.
   function waitForLib() {
-    if (window.jsQR) { start(); }
-    else { setTimeout(waitForLib, 200); }
+    if (!window.jsQR) { showStatus('Scanner library did not load. Reload the page.'); return; }
+    startCamera();
   }
   waitForLib();
-  window.addEventListener('pagehide', stopCamera);
 })();
 </script>
 </body>
