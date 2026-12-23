@@ -37,6 +37,8 @@
   <div class="code hidden" id="code"></div>
   <button class="btn hidden" id="retryBtn">Try again</button>
   <a class="btn secondary hidden" id="backLink" href="#">Back to portal</a>
+  <button class="btn secondary hidden" id="copyBtn">Copy code</button>
+  <p class="note hidden" id="pasteNote">Copy the code, return to the portal, and use Upload Image.</p>
   <p class="note" id="note">Hold the QR code inside the frame. The code is sent back to the portal automatically.</p>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
@@ -47,6 +49,8 @@
   var codeEl = document.getElementById('code');
   var retryBtn = document.getElementById('retryBtn');
   var backLink = document.getElementById('backLink');
+  var copyBtn = document.getElementById('copyBtn');
+  var pasteNote = document.getElementById('pasteNote');
   var stream = null;
   var canvas = document.createElement('canvas');
   var ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -84,6 +88,8 @@
     codeEl.textContent = code;
     codeEl.classList.remove('hidden');
     retryBtn.classList.remove('hidden');
+    if (copyBtn) { copyBtn.classList.remove('hidden'); }
+    if (pasteNote) { pasteNote.classList.remove('hidden'); }
     setStatus('Code found: ' + code);
     if (returnUrl) {
       try {
@@ -137,14 +143,42 @@
       })
       .catch(function (err) {
         setStatus('Camera permission denied or unavailable. Use Upload Image in the portal.');
+        if (pasteNote) { pasteNote.classList.remove('hidden'); }
       });
   }
 
   retryBtn.addEventListener('click', function () {
     codeEl.classList.add('hidden');
     retryBtn.classList.add('hidden');
+    if (copyBtn) { copyBtn.classList.add('hidden'); }
+    if (pasteNote) { pasteNote.classList.add('hidden'); }
     start();
   });
+
+  if (copyBtn) {
+    copyBtn.addEventListener('click', function () {
+      var text = codeEl.textContent || '';
+      function done() { setStatus('Copied: ' + text); }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(text, done); });
+      } else {
+        fallbackCopy(text, done);
+      }
+    });
+  }
+  function fallbackCopy(text, cb) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      cb();
+    } catch (e) { setStatus('Copy failed. Code: ' + text); }
+  }
 
   // Wait for jsQR to load (script may still be loading).
   function waitForLib() {
